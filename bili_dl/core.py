@@ -164,6 +164,8 @@ def download(
             "retries": 10,
             "fragment_retries": 10,
             "continuedl": True,
+            # Bilibili's CDN answers a plain full-file GET with HTTP 567; ranged (chunked) requests work.
+            "http_chunk_size": 10 * 1024 * 1024,
             "noplaylist": True,
             "progress_hooks": [hook],
         }
@@ -184,7 +186,7 @@ def download(
                 results.append({**state, "status": "cancelled"})
                 break
             except Exception as e:  # keep going with the next episode
-                msg = str(e)
+                msg = re.sub(r"\x1b\[[0-9;]*m", "", str(e)).strip()
                 if cancel is not None and cancel.is_set():
                     results.append({**state, "status": "cancelled"})
                     emit(results[-1])
