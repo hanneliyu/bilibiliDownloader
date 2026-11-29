@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>B站批量下载</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #18191c; --muted: #61666d; --line: #e3e5e7;
+    --accent: #00a1d6; --accent-ink: #ffffff; --ok: #2e9e5b; --err: #d9363e; --warn: #c27c0e;
+    --row-hover: #f1f8fb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141518; --card: #1d1f23; --text: #e6e7e9; --muted: #9499a0; --line: #2e3136;
+      --accent: #23ade5; --accent-ink: #0b0c0e; --ok: #4cc27f; --err: #ff6b70; --warn: #e6a23c;
+      --row-hover: #22303a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.55 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  main { max-width: 880px; margin: 0 auto; padding: 28px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .row + .row { margin-top: 12px; }
+  label.f { color: var(--muted); min-width: 76px; }
+  input[type=text], select { flex: 1; min-width: 0; padding: 9px 11px; border-radius: 8px; border: 1px solid var(--line);
+         background: var(--bg); color: var(--text); font: inherit; }
+  select { flex: 0 0 auto; }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  button { padding: 9px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--card);
+           color: var(--text); font: inherit; cursor: pointer; white-space: nowrap; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .msg { margin-top: 10px; color: var(--err); white-space: pre-wrap; }
+  .head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+  .head h2 { font-size: 16px; margin: 0; }
+  .tools { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .tools input { width: 120px; flex: 0 0 auto; }
+  .list { max-height: 420px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+  .ep { display: grid; grid-template-columns: 28px 44px 1fr auto; gap: 8px; align-items: center;
+        padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  .ep:last-child { border-bottom: 0; }
+  .ep:hover { background: var(--row-hover); }
+  .idx { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .st { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; min-width: 90px; }
+  .st.done { color: var(--ok); } .st.error { color: var(--err); } .st.skipped { color: var(--warn); }
+  .bar { grid-column: 2 / 5; height: 3px; background: var(--line); border-radius: 2px; overflow: hidden; display: none; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  .ep.active .bar { display: block; }
+  .summary { color: var(--muted); margin-top: 10px; }
+  footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 24px; }
+  @media (max-width: 560px) { label.f { min-width: 100%; } .ep { grid-template-columns: 24px 34px 1fr; } .st { grid-column: 2 / 4; text-align: left; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>B站批量下载</h1>
+  <p class="sub">粘贴视频链接 → 勾选集数 → 选文件夹 → 下载到本地。</p>
+
+  <section class="card">
+    <div class="row">
+      <input id="url" type="text" placeholder="粘贴 B 站链接、BV 号或分享文字，例如 https://www.bilibili.com/video/BV1xx…">
+      <button id="parse" class="primary">解析</button>
+    </div>
+    <div class="row">
+      <label class="f" for="cookies">登录状态</label>
+      <select id="cookies">
+        <option value="">不使用（最高约 720P）</option>
+        <option value="edge">读取 Edge 的登录</option>
+        <option value="chrome">读取 Chrome 的登录</option>
+        <option value="firefox">读取 Firefox 的登录</option>
+      </select>
+    </div>
+    <div class="hint">选择浏览器后，会读取你本机该浏览器里已登录的 B 站状态，用于下载高清 / 会员画质；只在本机使用，不会上传。Chrome/Edge 需先关闭浏览器。</div>
+    <div id="parseMsg" class="msg"></div>
+  </section>
+
+  <section class="card" id="listCard" hidden>
+    <div class="head">
+      <h2 id="vtitle"></h2>
+      <div class="tools">
+        <button id="all">全选</button><button id="none">全不选</button>
+        <input id="range" type="text" placeholder="如 6-33"><button id="applyRange">按范围选</button>
+      </div>
+    </div>
+    <div class="list" id="list"></div>
+    <div class="row" style="margin-top:14px">
+      <label class="f" for="folder">保存到</label>
+      <input id="folder" type="text">
+      <button id="pick">选择文件夹…</button>
+    </div>
+    <div class="row">
+      <label class="f" for="quality">画质上限</label>
+      <select id="quality">
+        <option value="2160">4K</option><option value="1080" selected>1080P</option>
+        <option value="720">720P</option><option value="480">480P</option><option value="360">360P</option>
+      </select>
+      <label><input id="prefix" type="checkbox" checked> 文件名加序号（01 - 标题.mp4）</label>
+    </div>
+    <div class="row">
+      <button id="start" class="primary">开始下载</button>
+      <button id="cancel" disabled>停止</button>
+      <button id="openFolder">打开文件夹</button>
+    </div>
+    <div id="dlMsg" class="msg"></div>
+    <div id="summary" class="summary"></div>
+  </section>
+
+  <footer>基于 yt-dlp · 仅供个人学习备份，请尊重 UP 主版权与 B 站用户协议</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let info = null, polling = null;
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({ error: '服务器无响应' }));
+  if (!r.ok || j.error) throw new Error(j.error || r.statusText);
+  return j;
+}
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const mb = b => (b / 1048576).toFixed(1) + ' MB';
+const fmtDur = s => s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '';
+
+function render() {
+  $('vtitle').textContent = `${info.title}（${info.kind === 'season' ? '合集' : info.kind === 'pages' ? '分P' : '单个视频'}，共 ${info.episodes.length} 集）`;
+  $('list').innerHTML = info.episodes.map(e => `
+    <div class="ep" id="ep${e.index}">
+      <input type="checkbox" data-i="${e.index}" checked>
+      <span class="idx">${String(e.index).padStart(2, '0')}</span>
+      <span class="t" title="${esc(e.title)}">${esc(e.title)}</span>
+      <span class="st">${fmtDur(e.duration)}</span>
+      <div class="bar"><i></i></div>
+    </div>`).join('');
+  $('listCard').hidden = false;
+}
+const boxes = () => [...document.querySelectorAll('#list input[type=checkbox]')];
+
+$('parse').onclick = async () => {
+  $('parseMsg').textContent = ''; $('parse').disabled = true; $('parse').textContent = '解析中…';
+  try { info = await api('/api/info', { url: $('url').value, cookies: $('cookies').value }); render(); }
+  catch (e) { $('parseMsg').textContent = '解析失败：' + e.message; }
+  finally { $('parse').disabled = false; $('parse').textContent = '解析'; }
+};
+$('url').addEventListener('keydown', e => { if (e.key === 'Enter') $('parse').click(); });
+$('all').onclick = () => boxes().forEach(b => b.checked = true);
+$('none').onclick = () => boxes().forEach(b => b.checked = false);
+$('applyRange').onclick = () => {
+  const set = new Set();
+  $('range').value.replace(/，/g, ',').split(',').forEach(p => {
+    const [a, b] = p.split('-').map(x => parseInt(x, 10));
+    if (p.includes('-')) for (let i = a || 1; i <= (b || info.episodes.length); i++) set.add(i);
+    else if (a) set.add(a);
+  });
+  boxes().forEach(b => b.checked = set.has(+b.dataset.i));
+};
+$('pick').onclick = async () => {
+  $('dlMsg').textContent = '';
+  try { const r = await api('/api/pick-folder', { initial: $('folder').value }); if (r.folder) $('folder').value = r.folder; }
+  catch (e) { $('dlMsg').textContent = e.message; }
+};
+$('openFolder').onclick = () => api('/api/open-folder', {}).catch(() => {});
+$('cancel').onclick = () => api('/api/cancel', {});
+
+$('start').onclick = async () => {
+  $('dlMsg').textContent = '';
+  const chosen = new Set(boxes().filter(b => b.checked).map(b => +b.dataset.i));
+  const episodes = info.episodes.filter(e => chosen.has(e.index));
+  if (!episodes.length) { $('dlMsg').textContent = '请至少勾选一集'; return; }
+  try {
+    const r = await api('/api/download', { episodes, folder: $('folder').value, quality: +$('quality').value,
+      cookies: $('cookies').value, prefix: $('prefix').checked });
+    $('folder').value = r.folder;
+    poll();
+  } catch (e) { $('dlMsg').textContent = e.message; }
+};
+
+const LABEL = { queued: '等待中', starting: '准备中', downloading: '', done: '完成', skipped: '已存在，跳过', error: '失败', cancelled: '已停止' };
+function poll() {
+  clearInterval(polling);
+  const tick = async () => {
+    const s = await api('/api/status').catch(() => null);
+    if (!s) return;
+    $('start').disabled = s.running; $('cancel').disabled = !s.running;
+    for (const it of s.items) {
+      const row = $('ep' + it.index); if (!row) continue;
+      const st = row.querySelector('.st'), bar = row.querySelector('.bar > i');
+      st.className = 'st ' + it.status;
+      if (it.status === 'downloading') {
+        const pct = it.total ? Math.min(100, it.downloaded / it.total * 100) : 0;
+        st.textContent = `${pct.toFixed(0)}% · ${it.speed ? mb(it.speed) + '/s' : ''}`;
+        bar.style.width = pct + '%'; row.classList.add('active');
+      } else {
+        st.textContent = it.status === 'done' && it.size ? '完成 · ' + mb(it.size) : (LABEL[it.status] || it.status);
+        if (it.status === 'error') st.title = it.message || '';
+        row.classList.toggle('active', it.status === 'starting');
+        if (it.status === 'done') bar.style.width = '100%';
+      }
+    }
+    const c = k => s.items.filter(i => i.status === k).length;
+    $('summary').textContent = s.items.length ? `完成 ${c('done')} · 跳过 ${c('skipped')} · 失败 ${c('error')} · 共 ${s.items.length}` + (s.running ? '' : '　—　任务已结束') : '';
+    if (!s.running) clearInterval(polling);
+  };
+  tick(); polling = setInterval(tick, 1000);
+}
+
+api('/api/defaults').then(d => { if (!$('folder').value) $('folder').value = d.folder; }).catch(() => {});
+api('/api/status').then(s => { if (s.running) poll(); }).catch(() => {});
+</script>
+</body>
+</html>

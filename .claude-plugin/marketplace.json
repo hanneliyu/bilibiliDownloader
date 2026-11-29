@@ -1,0 +1,11 @@
+{
+  "name": "bilibili-batch-downloader",
+  "owner": { "name": "YOUR_GITHUB_NAME" },
+  "plugins": [
+    {
+      "name": "bilibili-batch-downloader",
+      "source": "./",
+      "description": "批量下载 B 站分P / 合集视频到本地文件夹（基于 yt-dlp）"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "name": "bilibili-batch-downloader",
+  "version": "1.0.0",
+  "description": "批量下载 B 站分P / 合集视频到本地文件夹（基于 yt-dlp），按集标题自动命名。",
+  "author": { "name": "YOUR_GITHUB_NAME" },
+  "repository": "https://github.com/YOUR_GITHUB_NAME/bilibili-batch-downloader",
+  "license": "MIT",
+  "keywords": ["bilibili", "b站", "video", "download", "yt-dlp"]
+}
